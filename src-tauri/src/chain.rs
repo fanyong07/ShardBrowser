@@ -715,20 +715,22 @@ async fn handle_socks5_udp_dual_hop(
     let mut client_addr: Option<SocketAddr> = None;
     let mut c_buf = vec![0u8; 65535];
     let mut u_buf = vec![0u8; 65535];
-    let mut ctrl_buf = [0u8; 16];
+    let mut ctrl_buf_c = [0u8; 16];
+    let mut ctrl_buf_s = [0u8; 16];
+    let mut ctrl_buf_t = [0u8; 16];
     let mut outer_prefix = Vec::with_capacity(64);
     target_udp_hdr_addr.write_udp_header(&mut outer_prefix)?;
 
     loop {
         tokio::select! {
             // Any TCP control channel closing ends the UDP association (RFC 1928 §7).
-            r = client_tcp.read(&mut ctrl_buf) => {
+            r = client_tcp.read(&mut ctrl_buf_c) => {
                 if matches!(r, Ok(0) | Err(_)) { break; }
             }
-            r = sys_udp_ctrl.read(&mut ctrl_buf) => {
+            r = sys_udp_ctrl.read(&mut ctrl_buf_s) => {
                 if matches!(r, Ok(0) | Err(_)) { break; }
             }
-            r = target_udp_ctrl.read(&mut ctrl_buf) => {
+            r = target_udp_ctrl.read(&mut ctrl_buf_t) => {
                 if matches!(r, Ok(0) | Err(_)) { break; }
             }
             // Client -> sys -> target: wrap client's SOCKS5 UDP packet inside sys's SOCKS5 UDP header targeting target_udp
