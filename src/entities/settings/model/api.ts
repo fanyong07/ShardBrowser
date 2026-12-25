@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Settings, ApiInfo, DataRootInfo } from "./types";
+import type { Settings, ApiInfo, DataRootInfo, SystemProxyInfo } from "./types";
 import { useProfilePasswords } from "./profilePasswords";
 
 /** The settings file, minus the API signing key. The form must never hold
@@ -23,6 +23,8 @@ export const settingsSave = (value: Settings) => {
 };
 /** Why settings.json could not be read, or null when it reads fine. */
 export const settingsLoadError = () => invoke<string | null>("settings_load_error");
+/** Currently detected system proxy, or null when none is configured. */
+export const systemProxyInfo = () => invoke<SystemProxyInfo | null>("system_proxy_info");
 /** The API server as this window first read it. Saving does not restart the
  *  server, and `api_info` reports the saved settings, so this is what runs
  *  until the app restarts (O6: a changed switch or port says so). Only a read

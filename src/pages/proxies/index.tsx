@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { PageBody, PageHeader } from "../../widgets/PageHeader";
 import { useStoreChanged } from "../../shared/hooks/useStoreChanged";
 import { useHeldLoading } from "../../shared/hooks/useHeldLoading";
@@ -9,7 +9,7 @@ import { useNav } from "../../shared/model/navigation";
 import { useProfile } from "../../entities/profile";
 import { usePsAccount } from "../../entities/proxyshard";
 import { useOnboarding } from "../../features/onboarding";
-import { ProxyBulkImporter, ProxyFilterChips } from "../../features/manage-proxies";
+import { ProxyBulkImporter, ProxyFilterChips, ProxyGeneratorDialog } from "../../features/manage-proxies";
 import { ProxyList } from "../../widgets/ProxyList";
 import { ProxyToolbar } from "../../widgets/ProxyList/ProxyToolbar";
 import { ProxyPeek } from "../../widgets/ProxyPeek";
@@ -31,8 +31,10 @@ export function ProxiesPage() {
   const ready = status === "ready";
   const bulkOpen = useProxy((s) => s.bulkOpen);
   const setBulkOpen = useProxy((s) => s.setBulkOpen);
+  const [genOpen, setGenOpen] = useState(false);
   // It stays mounted through its exit (FEEL-01).
   const bulkLife = useDialogLife(bulkOpen);
+  const genLife = useDialogLife(genOpen);
   // No proxies at all: nothing to filter or count (LAYOUT-20).
   const empty = ready && total === 0 && !search.trim() && filterCount === 0;
   // The list's placeholder rows wait 150 ms and stay 400 ms (WIG-12); the
@@ -53,7 +55,7 @@ export function ProxiesPage() {
         count={!loading && ready && !empty ? (search.trim() || filterCount > 0 ? { shown: count, total } : count) : undefined}
         help={{ title: t("pageHelp.proxies.title"), body: t("pageHelp.proxies.body"), onTour: () => showMeAround("proxies") }}
         filter={empty ? undefined : { value: search, onChange: setSearch }}
-        actions={<ProxyToolbar empty={empty} />}
+        actions={<ProxyToolbar empty={empty} onGenerate={() => setGenOpen(true)} />}
       />
       <PageBody scroll={false} className="relative">
         <ProxyFilterChips />
@@ -89,6 +91,9 @@ export function ProxiesPage() {
             }
           }}
         />
+      )}
+      {genLife.mounted && (
+        <ProxyGeneratorDialog key={genLife.session} open={genOpen} onClose={() => setGenOpen(false)} />
       )}
     </>
   );

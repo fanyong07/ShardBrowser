@@ -522,6 +522,7 @@ export const handlers: Record<string, Handler> = {
 
   // ---- settings, api, data root ---------------------------------------------
   settings_get: (_a, { state }) => state.settings,
+  system_proxy_info: () => null,
   settings_save: ({ value }, ctx) => {
     // Recorded for tests: what the settings page sent.
     ((window as { __shardxMockSettingsSaves?: unknown[] }).__shardxMockSettingsSaves ??= []).push(value);

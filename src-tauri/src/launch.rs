@@ -828,6 +828,9 @@ async fn http_route(p: &proxy::ProxyEntry, profile_id: &str, pick: ProxyTls) -> 
 
 /// Whether starting these from the interface would ask about TLS: a synchronised start asks once, before any starts.
 pub async fn asks_proxy_tls(profile_ids: &[String]) -> bool {
+    if crate::chain::is_enabled() {
+        return false;
+    }
     if proxy::tls::mode() != proxy::tls::Mode::Ask || !engine_takes_proxy_tls().await {
         return false;
     }
@@ -898,7 +901,35 @@ async fn socks5_gate(p: &proxy::ProxyEntry) -> (bool, bool) {
     }
 }
 
-async fn start_browser(bin: &Path, input: LaunchInput, opts: &LaunchOpts<'_>) -> Result<LaunchOutcome> {
+async fn start_browser(bin: &Path, mut input: LaunchInput, opts: &LaunchOpts<'_>) -> Result<LaunchOutcome> {
+    // Proxy chain: when enabled, route profile proxy traffic through the detected system proxy
+    // via a local loopback relay. Cleans up automatically if launch fails before tracking.
+    struct RelayCleanup(Option<String>);
+    impl RelayCleanup {
+        fn disarm(&mut self) {
+            self.0 = None;
+        }
+    }
+    impl Drop for RelayCleanup {
+        fn drop(&mut self) {
+            if let Some(id) = self.0.take() {
+                crate::chain::stop_for_profile(&id);
+            }
+        }
+    }
+    let mut relay_cleanup = RelayCleanup(None);
+    let mut chained = false;
+    if crate::chain::is_enabled() {
+        if let Some(p) = input.proxy.as_ref() {
+            let eff = crate::chain::prepare_for_profile(&input.profile_id, p).await?;
+            chained = eff.host == "127.0.0.1" && (eff.host != p.host || eff.port != p.port);
+            if chained {
+                relay_cleanup.0 = Some(input.profile_id.clone());
+            }
+            input.proxy = Some(eff);
+        }
+    }
+
     // Read off the engine binary while the proxy is probed; once per engine version.
     let ext_alone = (!input.extensions.is_empty() || input.library.is_some()).then(|| {
         let bin = bin.to_path_buf();
@@ -906,9 +937,13 @@ async fn start_browser(bin: &Path, input: LaunchInput, opts: &LaunchOpts<'_>) ->
     });
     // Live UDP probe; QUIC/WebRTC gating uses current capability not stale cache.
     // A session opened under a lease is not stopped to ask: that was done before it opened.
-    let pick = match opts.proxy_tls {
-        ProxyTls::Interactive if input.exit.session().is_some() => ProxyTls::Unattended,
-        other => other,
+    let pick = if chained {
+        ProxyTls::Plain
+    } else {
+        match opts.proxy_tls {
+            ProxyTls::Interactive if input.exit.session().is_some() => ProxyTls::Unattended,
+            other => other,
+        }
     };
     let route = match input.proxy.as_ref() {
         Some(p) => proxy_route(p, &input.profile_id, pick).await?,
@@ -1109,6 +1144,7 @@ async fn start_browser(bin: &Path, input: LaunchInput, opts: &LaunchOpts<'_>) ->
         None => (cmd.spawn().context("start the ShardBrowser engine")?, process::Tie::default()),
     };
     let pid = Tracker::shared().track(profile_id.clone(), child, udd.clone(), exit, ext_ids);
+    relay_cleanup.disarm();
 
     if let Some(s) = &remote {
         s.spawned(tie, pid);

@@ -1,4 +1,5 @@
 export { ProxyBulkImporter } from "./ui/ProxyBulkImporter";
+export { ProxyGeneratorDialog } from "./ui/ProxyGeneratorDialog";
 export { NewProxyButton } from "./ui/NewProxyButton";
 export { EditProxyDialog } from "./ui/EditProxyDialog";
 export { ProxiesMoreMenu } from "./ui/ProxiesMoreMenu";

@@ -1,0 +1,102 @@
+name: Build Windows (Plus)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub Release tag to publish (e.g. v2.1.9-plus.1). Leave empty to only upload workflow artifacts."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    name: Build Windows x64 (Plus)
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            ui-kit/package-lock.json
+
+      - name: Set up Rust (stable, x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo registry + build target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: win-x64-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            win-x64-cargo-
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build ui-kit and verify TypeScript & i18n
+        run: |
+          npm run build:ui-kit
+          npx tsc --noEmit
+          npm run check:i18n
+          npm run check:errors
+          npm run check:classes
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+      - name: Build Tauri Windows bundle
+        shell: bash
+        run: npx tauri build --target x86_64-pc-windows-msvc --config src-tauri/tauri.windows-ci.json
+
+      - name: Collect Windows portable binary and installers
+        shell: bash
+        run: |
+          mkdir -p staging
+          rel="src-tauri/target/x86_64-pc-windows-msvc/release"
+          pkg=$(sed -n 's/^name *= *"\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          src=""
+          for cand in "$rel/ShardBrowser Launcher.exe" "$rel/$pkg.exe"; do
+            if [ -f "$cand" ]; then src="$cand"; break; fi
+          done
+          if [ -z "$src" ]; then
+            echo "No launcher binary found in $rel" >&2
+            ls -la "$rel" >&2
+            exit 1
+          fi
+          cp -v "$src" "staging/ShardBrowser-Plus-portable-win-x64.exe"
+          find "$rel/bundle" -type f \( -name '*.msi' -o -name '*.exe' \) -exec cp -v {} staging/ \; || true
+          ls -lh staging/
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: shardbrowser-plus-win-x64
+          path: staging/*
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (optional)
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: ShardBrowser Launcher Plus ${{ inputs.release_tag }}
+          files: staging/*
+          generate_release_notes: true

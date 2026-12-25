@@ -4,6 +4,7 @@ mod profile_icon;
 mod platform_version;
 mod chrome_languages;
 mod api;
+mod chain;
 mod fingerprints;
 mod gpu_caps;
 mod launch;
@@ -15,6 +16,7 @@ mod runtime;
 mod settings;
 mod store;
 mod sync_bus;
+mod sysproxy;
 mod cdp;
 mod requests;
 mod db;
@@ -1896,23 +1898,43 @@ async fn proxy_change_ip(id: String, epoch: Option<u64>) -> Result<space::proxy:
 }
 
 #[tauri::command]
+fn system_proxy_info() -> Option<sysproxy::SystemProxyInfo> {
+    sysproxy::detect().map(|p| p.to_info())
+}
+
+#[tauri::command]
 async fn proxy_check(entry: space::proxy::ProxyEntry) -> Result<u128, String> {
-    space::proxy::probe(&entry).await.map_err(|e| e.to_string())
+    Box::pin(async move {
+        let relay = chain::scoped_relay(&entry).await.map_err(|e| e.to_string())?;
+        let eff = relay.as_ref().map(|r| &r.local_entry).unwrap_or(&entry);
+        space::proxy::probe(eff).await.map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
 async fn proxy_check_udp(entry: space::proxy::ProxyEntry) -> Result<u128, String> {
-    space::proxy::probe_udp(&entry).await.map_err(|e| e.to_string())
+    Box::pin(async move {
+        let relay = chain::scoped_relay(&entry).await.map_err(|e| e.to_string())?;
+        let eff = relay.as_ref().map(|r| &r.local_entry).unwrap_or(&entry);
+        space::proxy::probe_udp(eff).await.map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
 async fn proxy_geo(entry: space::proxy::ProxyEntry, provider: Option<String>) -> Result<space::proxy::GeoInfo, String> {
-    space::proxy::geo_check(&entry, provider).await.map_err(|e| e.to_string())
+    Box::pin(async move {
+        let relay = chain::scoped_relay(&entry).await.map_err(|e| e.to_string())?;
+        let eff = relay.as_ref().map(|r| &r.local_entry).unwrap_or(&entry);
+        space::proxy::geo_check(eff, provider).await.map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
 async fn proxy_full_test(entry: space::proxy::ProxyEntry) -> Result<space::proxy::TestSnapshot, String> {
-    space::proxy::full_test(&entry).await.map_err(|e| e.to_string())
+    Box::pin(space::proxy::full_test(&entry)).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -3108,6 +3130,7 @@ pub fn run() {
             settings_get,
             settings_save,
             settings_load_error,
+            system_proxy_info,
             host_screen,
             host_hardware,
             api_info,

@@ -1724,38 +1724,70 @@ pub(in crate::space) async fn full_test(entry: &ProxyEntry) -> Result<TestSnapsh
 /// three separate questions to the same proxy.
 pub(in crate::space) async fn measure(entry: &ProxyEntry) -> TestSnapshot {
     let now = unix_now();
+    let relay = match crate::chain::scoped_relay(entry).await {
+        Ok(r) => r,
+        Err(e) => {
+            return TestSnapshot {
+                first_seen: String::new(),
+                last_seen: now,
+                ip: String::new(),
+                country_code: String::new(),
+                country: String::new(),
+                region: String::new(),
+                city: String::new(),
+                isp: String::new(),
+                timezone: String::new(),
+                latitude: 0.0,
+                longitude: 0.0,
+                tcp_ms: None,
+                udp_ms: None,
+                udp_error: Some(e.to_string()),
+                udp_families: Vec::new(),
+                tls_ms: None,
+                tls_error: None,
+                tls_udp_ms: None,
+                tls_udp_families: Vec::new(),
+                geo_error: Some(e.to_string()),
+                provider: String::new(),
+            };
+        }
+    };
+    let chained = relay.is_some();
+    let target = relay.as_ref().map(|r| &r.local_entry).unwrap_or(entry);
 
     let udp_fut = async {
-        if matches!(entry.kind, ProxyKind::Socks5 | ProxyKind::Http) {
-            Some(probe_udp_reach(entry, true).await)
+        if matches!(target.kind, ProxyKind::Socks5 | ProxyKind::Http) {
+            Some(probe_udp_reach(target, true).await)
         } else {
             None
         }
     };
     // An HTTP proxy is tried with TLS on the same port too; an HTTPS one only with it.
+    // When chained via the local relay, HTTPS TLS is already terminated inside the relay.
     let tls_fut = async {
-        if matches!(entry.kind, ProxyKind::Http | ProxyKind::Https) {
-            Some(super::proxy_tls::probe(entry, Some(true)).await)
+        if !chained && matches!(target.kind, ProxyKind::Http | ProxyKind::Https) {
+            Some(super::proxy_tls::probe(target, Some(true)).await)
         } else {
             None
         }
     };
     let plain_fut = async {
-        if matches!(entry.kind, ProxyKind::Https) {
+        if matches!(target.kind, ProxyKind::Https) {
             None
         } else {
-            Some(probe(entry).await)
+            Some(probe(target).await)
         }
     };
     // Timed, so a proxy that refuses the probe's host but carries everything
     // else still shows how long a round trip through it takes.
     let geo_fut = async {
         let started = std::time::Instant::now();
-        let res = geo_check(entry, None).await;
+        let res = geo_check(target, None).await;
         (res, started.elapsed().as_millis())
     };
     let (plain_res, udp_res, tls_res, (geo_res, geo_ms)) =
         tokio::join!(plain_fut, udp_fut, tls_fut, geo_fut);
+    drop(relay);
     let tls_udp: Option<Result<UdpReach, String>> = tls_res
         .as_ref()
         .and_then(|r| r.as_ref().ok())

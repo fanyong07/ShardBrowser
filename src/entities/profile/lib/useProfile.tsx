@@ -14,7 +14,7 @@ import { explainError, rawError } from "../../../shared/lib/errors";
 import { markArrived as markArrivedIn } from "../../../shared/lib/arrival";
 import { eachReporting, type EachResult } from "../../../shared/lib/eachReporting";
 import { t } from "../../../shared/i18n";
-import { pendingProxyIds, proxyList, type ProxyEntry } from "../../proxy";
+import { pendingProxyIds, proxyFullTest, proxyLastTest, proxyList, type ProxyEntry, type ProxyTestSnapshot } from "../../proxy";
 import { fingerprintList, type FingerprintEntry } from "../../fingerprint";
 import { trashRestore } from "../../trash/model/api";
 import type { ProfileMeta, ProfileForm } from "../model/types";
@@ -48,7 +48,7 @@ import { askPassword } from "../../../shared/model/passwordAsk";
 import { LOCK_REFUSALS } from "../../../shared/api/lockRefusals";
 import { asksProxyTls } from "../../../shared/api/proxyTls";
 import { useNav } from "../../../shared/model/navigation";
-import { loadProfilePasswords } from "../../settings";
+import { loadProfilePasswords, settingsGet } from "../../settings";
 
 /** How long a start or stop may run ahead of the poll before the poll wins. */
 const PENDING_MS = 20_000;
@@ -964,6 +964,63 @@ export const useProfile = create<ProfileStore>((set, get) => ({
       const choice = await confirmDirect(get, [p]);
       if (choice === "assign") { onAssign?.([p.id]); return null; }
       if (choice !== "start") return null;
+    }
+    // Pre-launch proxy check (Plus): test the assigned proxy before starting
+    // and ask confirmation if it failed or its exit IP / location changed.
+    if (current.proxy_id) {
+      const boundProxy = get().proxies.find((x) => x.id === current.proxy_id);
+      const prelaunchOn = await settingsGet().then((s) => s.prelaunch_proxy_check === true, () => false);
+      if (boundProxy && prelaunchOn) {
+        const proxyLabel = boundProxy.name || `${boundProxy.host}:${boundProxy.port}`;
+        const prev = await proxyLastTest(boundProxy.id).catch(() => null);
+        const fmtSnap = (sn: ProxyTestSnapshot) =>
+          [sn.ip || "—", sn.country_code, [sn.region, sn.city].filter(Boolean).join(", ")].filter(Boolean).join(", ");
+        const exitChanged = (a: ProxyTestSnapshot | null, b: ProxyTestSnapshot) =>
+          a !== null && (
+            (a.ip || "") !== (b.ip || "")
+            || (a.country_code || "") !== (b.country_code || "")
+            || (a.region || "") !== (b.region || "")
+            || (a.city || "") !== (b.city || "")
+          );
+        try {
+          const curr = await proxyFullTest(boundProxy);
+          if (curr.tcp_ms == null && !curr.ip) {
+            const ok = await confirmModal({
+              title: t("plusPrelaunch.failTitle"),
+              message: t("plusPrelaunch.failMessage", { name: proxyLabel }),
+              buttons: [
+                { label: t("confirm.cancel"), value: false },
+                { label: t("plusPrelaunch.startAnyway"), value: true, danger: true },
+              ],
+            });
+            if (ok !== true) return null;
+          } else if (exitChanged(prev, curr)) {
+            const ok = await confirmModal({
+              title: t("plusPrelaunch.changedTitle"),
+              message: t("plusPrelaunch.changedMessage", {
+                name: proxyLabel,
+                prev: fmtSnap(prev!),
+                next: fmtSnap(curr),
+              }),
+              buttons: [
+                { label: t("confirm.cancel"), value: false },
+                { label: t("plusPrelaunch.startAnyway"), value: true, primary: true },
+              ],
+            });
+            if (ok !== true) return null;
+          }
+        } catch {
+          const ok = await confirmModal({
+            title: t("plusPrelaunch.failTitle"),
+            message: t("plusPrelaunch.failMessage", { name: proxyLabel }),
+            buttons: [
+              { label: t("confirm.cancel"), value: false },
+              { label: t("plusPrelaunch.startAnyway"), value: true, danger: true },
+            ],
+          });
+          if (ok !== true) return null;
+        }
+      }
     }
     // One TLS answer for this start, its password retries included (a batch shares its own).
     const tlsAsk: TlsAsk = opts?.tls ?? {};

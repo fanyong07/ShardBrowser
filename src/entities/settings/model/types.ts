@@ -37,6 +37,33 @@ export type Settings = {
   ext_update_check?: boolean;
   /** #154: the saved proxy the launcher reaches the Web Store through; none, it does not. */
   store_proxy?: string | null;
+  /** Route assigned proxies through the detected system proxy. */
+  chain_via_system_proxy?: boolean;
+  /** Test an assigned proxy before starting a profile and confirm if exit changed. */
+  prelaunch_proxy_check?: boolean;
+  /** OS pool sampled randomly when creating a new profile. */
+  random_os_pool?: string[];
+  /** Kookeey gateway credentials. */
+  kookeey_uid?: string;
+  kookeey_secuser?: string;
+  kookeey_secpass?: string;
+  kookeey_gateway?: string;
+  /** Cliproxy gateway credentials. */
+  cliproxy_username?: string;
+  cliproxy_password?: string;
+  cliproxy_gateway?: string;
+  /** 1024Proxy gateway credentials. */
+  proxy1024_username?: string;
+  proxy1024_password?: string;
+  proxy1024_gateway?: string;
+};
+
+export type SystemProxyInfo = {
+  kind: "socks5" | "http" | "https";
+  host: string;
+  port: number;
+  url: string;
+  raw: string;
 };
 
 /** Where profiles, user-data, extensions and the trash live. */

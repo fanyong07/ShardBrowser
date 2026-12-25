@@ -88,6 +88,56 @@ pub struct Settings {
     /// (see `ensure_secret`); rotating it invalidates issued tokens.
     #[serde(default)]
     pub api_secret: String,
+
+    // ---- Plus features (proxy chain, pre-launch check, random OS pool, proxy providers) ----
+    /// Route profile proxies through the detected system proxy (e.g. Clash/V2Ray).
+    #[serde(default)]
+    pub chain_via_system_proxy: bool,
+    /// Run a full proxy test before launching a profile and ask if exit IP/location changed.
+    #[serde(default)]
+    pub prelaunch_proxy_check: bool,
+    /// OS pool sampled randomly when creating a new profile ("macOS", "Windows", "Linux").
+    #[serde(default = "default_random_os_pool")]
+    pub random_os_pool: Vec<String>,
+    /// Kookeey gateway credentials.
+    #[serde(default)]
+    pub kookeey_uid: String,
+    #[serde(default)]
+    pub kookeey_secuser: String,
+    #[serde(default)]
+    pub kookeey_secpass: String,
+    #[serde(default = "default_kookeey_gateway")]
+    pub kookeey_gateway: String,
+    /// Cliproxy gateway credentials.
+    #[serde(default)]
+    pub cliproxy_username: String,
+    #[serde(default)]
+    pub cliproxy_password: String,
+    #[serde(default = "default_cliproxy_gateway")]
+    pub cliproxy_gateway: String,
+    /// 1024Proxy gateway credentials.
+    #[serde(default)]
+    pub proxy1024_username: String,
+    #[serde(default)]
+    pub proxy1024_password: String,
+    #[serde(default = "default_proxy1024_gateway")]
+    pub proxy1024_gateway: String,
+}
+
+fn default_random_os_pool() -> Vec<String> {
+    vec!["macOS".into(), "Windows".into()]
+}
+
+fn default_kookeey_gateway() -> String {
+    "gate.kookeey.info:1000".into()
+}
+
+fn default_cliproxy_gateway() -> String {
+    "us.cliproxy.io:3010".into()
+}
+
+fn default_proxy1024_gateway() -> String {
+    "us.1024proxy.io:3000".into()
 }
 
 fn default_true() -> bool {
@@ -146,6 +196,19 @@ fn defaults() -> Settings {
         api_enabled: default_api_enabled(),
         api_port: default_api_port(),
         api_secret: String::new(),
+        chain_via_system_proxy: false,
+        prelaunch_proxy_check: false,
+        random_os_pool: default_random_os_pool(),
+        kookeey_uid: String::new(),
+        kookeey_secuser: String::new(),
+        kookeey_secpass: String::new(),
+        kookeey_gateway: default_kookeey_gateway(),
+        cliproxy_username: String::new(),
+        cliproxy_password: String::new(),
+        cliproxy_gateway: default_cliproxy_gateway(),
+        proxy1024_username: String::new(),
+        proxy1024_password: String::new(),
+        proxy1024_gateway: default_proxy1024_gateway(),
     }
 }
 
@@ -285,4 +348,46 @@ pub fn save(s: &Settings) -> Result<()> {
         *g = None;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod plus_settings_tests {
+    use super::*;
+
+    #[test]
+    fn deserializes_plus_v0_1_10_settings_cleanly() {
+        let raw = r#"{
+            "browser_path": null,
+            "theme": "light",
+            "geo_checker": "ip-api.com",
+            "geo_checkers": ["ip-api.com"],
+            "screen_resolution_mode": "fingerprint",
+            "minimize_to_tray": true,
+            "api_enabled": true,
+            "api_port": 40325,
+            "api_secret": "abc",
+            "chain_via_system_proxy": true,
+            "kookeey_uid": "123",
+            "kookeey_secuser": "u",
+            "kookeey_secpass": "p",
+            "kookeey_gateway": "gate-hk.kookeey.info:1000",
+            "cliproxy_username": "cu",
+            "cliproxy_password": "cp",
+            "cliproxy_gateway": "us.cliproxy.io:3010",
+            "proxy1024_username": "p1u",
+            "proxy1024_password": "p1p",
+            "proxy1024_gateway": "hk.1024proxy.io:3000",
+            "prelaunch_proxy_check": true,
+            "random_os_pool": ["macOS", "Windows"],
+            "ui_lang": "zh"
+        }"#;
+        let s: Settings = serde_json::from_str(raw).unwrap();
+        assert!(s.chain_via_system_proxy);
+        assert!(s.prelaunch_proxy_check);
+        assert_eq!(s.random_os_pool, vec!["macOS", "Windows"]);
+        assert_eq!(s.kookeey_uid, "123");
+        assert_eq!(s.kookeey_gateway, "gate-hk.kookeey.info:1000");
+        assert_eq!(s.cliproxy_username, "cu");
+        assert_eq!(s.proxy1024_gateway, "hk.1024proxy.io:3000");
+    }
 }

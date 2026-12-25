@@ -17,6 +17,7 @@ import { ProfileDefaultsSection } from "./sections/ProfileDefaults";
 import { TagsSection } from "./sections/Tags";
 import { TemplatesSection } from "./sections/Templates";
 import { ViewsSection } from "./sections/Views";
+import { PlusSection } from "./sections/Plus";
 import { ApiSection } from "./sections/Api";
 import { HelperSection } from "./sections/Helper";
 import { StorageSection } from "./sections/Storage";
@@ -44,6 +45,7 @@ const SECTIONS: Record<SettingsTab, ComponentType<SectionProps>> = {
   templates: TemplatesSection,
   tags: TagsSection,
   views: ViewsSection,
+  plus: PlusSection,
   api: ApiSection,
   helper: HelperSection,
   storage: StorageSection,
@@ -61,6 +63,7 @@ const TAB_LABEL: Record<SettingsTab, string> = {
   templates: "settings.tabTemplates",
   tags: "settings.tabTags",
   views: "settings.tabViews",
+  plus: "settings.tabPlus",
   api: "settings.tabApi",
   helper: "settings.tabHelper",
   storage: "settings.tabStorage",
@@ -176,6 +179,7 @@ export function SettingsPage() {
               { value: "templates", label: t("settings.tabTemplates") },
               { value: "tags", label: t("settings.tabTags") },
               { value: "views", label: t("settings.tabViews") },
+              { value: "plus", label: t("settings.tabPlus") },
               { value: "api", label: t("settings.tabApi") },
               { value: "helper", label: t("settings.tabHelper") },
               { value: "storage", label: t("settings.tabStorage") },

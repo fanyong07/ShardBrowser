@@ -16,6 +16,8 @@ import {
 import { askPassword } from "../../../shared/model/passwordAsk";
 import type { FingerprintEntry } from "../../../entities/fingerprint";
 import { proxyBulkParse, proxySave } from "../../../entities/proxy";
+import { settingsGet } from "../../../entities/settings";
+import { normalizeOsPool } from "../../manage-proxies/lib/providers";
 import { clean, useTags } from "../../../entities/tag";
 import { useExtensions } from "../../../entities/extension";
 import { cleanTemplateName, defaultTemplate, templateNameTaken, useTemplates, type ProfileTemplate } from "../../../entities/template";
@@ -251,7 +253,19 @@ async function freshDraft(session: number, opts: { proxyId: string | null; prese
     await verdictsLoaded();
     if (get().session !== session) return null;
   }
-  const fp = chosen ?? pickFingerprint(useProfile.getState().fingerprints, tpl?.source.os || HOST_OS);
+  let pickedOs = tpl?.source.os || HOST_OS;
+  if (!chosen && !tpl?.source.os) {
+    try {
+      const s = await settingsGet();
+      const pool = normalizeOsPool(s.random_os_pool);
+      const all = useProfile.getState().fingerprints;
+      const available = pool.filter((o) => all.some((f) => matchesOs(f.platform, o)));
+      if (available.length > 0) {
+        pickedOs = available[Math.floor(Math.random() * available.length)];
+      }
+    } catch { /* fall back to HOST_OS */ }
+  }
+  const fp = chosen ?? pickFingerprint(useProfile.getState().fingerprints, pickedOs);
   if (!fp) { set({ status: "error", error: t("useProfile.noFingerprints") }); return null; }
   // Every field as the template has it, as the backend's create from a
   // template makes it: timezone, language and location follow the proxy

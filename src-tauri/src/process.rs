@@ -164,6 +164,7 @@ impl Tracker {
             // stays honest; `after_exit` waits for the browser that is really
             // there rather than for the shell that launched it.
             watch_lock(&profile_id, &udd, &mut rx).await;
+            crate::chain::stop_for_profile(&profile_id);
             if let Ok(mut g) = Self::shared().inner.lock() {
                 if g.get(&profile_id).is_some_and(|e| e.gen == gen) {
                     g.remove(&profile_id);

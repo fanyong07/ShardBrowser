@@ -701,7 +701,8 @@ pub mod proxy {
 
     pub use local::{
         can_send_udp_directly, country_to_locale, country_to_timezone, geo_check, geo_check_via,
-        parse_bulk, parse_single, probe, probe_udp, probe_udp_reach, rotation_get, rotation_ids, rotation_set,
+        parse_bulk, parse_single, percent_decode_userinfo, probe, probe_udp, probe_udp_reach,
+        rotation_get, rotation_ids, rotation_set,
         ChangeIp, GeoInfo, ProxyEntry, ProxyKind, TestSnapshot, UdpReach,
     };
     /// TLS to an HTTP proxy: its check, the setting and the engine's switches.
