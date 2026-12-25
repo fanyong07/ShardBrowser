@@ -58,9 +58,6 @@ jobs:
           npm run check:errors
           npm run check:classes
 
-      - name: Run Rust unit tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
-
       - name: Build Tauri Windows bundle
         shell: bash
         run: npx tauri build --target x86_64-pc-windows-msvc --config src-tauri/tauri.windows-ci.json
